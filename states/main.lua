@@ -193,24 +193,33 @@ function state.draw(screen_name)
 
         -- Bandeau du bas de l'écran du haut : un seul message à la fois,
         -- par ordre de priorité.
-        --   1. dialog_message (résultat de pêche, "ça mord !", etc.)
+        --   1. dialog_message (texte de panneau/PNJ, résultat de pêche,
+        --      "ça mord !", etc.)
         --   2. Objet ramassable à portée
-        --   3. Point de pêche à portée (si on a la canne et qu'on ne pêche
+        --   3. Panneau/PNJ à portée
+        --   4. Point de pêche à portée (si on a la canne et qu'on ne pêche
         --      pas déjà)
         local banner_text = nil
         if dialog_message then
             banner_text = dialog_message
+            if dialog_awaiting_dismiss then
+                banner_text = banner_text .. "  (A pour continuer)"
+            end
         elseif nearby_pickup then
             banner_text = "Appuyez sur A : Ramasser " .. nearby_pickup.label
+        elseif nearby_dialog_spot then
+            banner_text = "Appuyez sur A : Parler"
         elseif nearby_fishing_spot and fishing_state == nil and has_item("Canne a peche") then
             banner_text = "Appuyez sur A : Pecher"
         end
 
         if banner_text then
+            -- Boîte assez haute pour laisser de la place au texte de
+            -- panneau/PNJ, qui peut faire plusieurs lignes une fois replié.
             love.graphics.setColor(0, 0, 0, 0.6)
-            love.graphics.rectangle("fill", 0, 210, 400, 30)
+            love.graphics.rectangle("fill", 0, 160, 400, 80)
             love.graphics.setColor(1, 1, 1)
-            love.graphics.print(banner_text, 10, 217)
+            love.graphics.printf(banner_text, 10, 168, 380, "left")
         end
 
     else

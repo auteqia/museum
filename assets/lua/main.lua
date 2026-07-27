@@ -10,7 +10,7 @@ return {
   tilewidth = 16,
   tileheight = 16,
   nextlayerid = 5,
-  nextobjectid = 47,
+  nextobjectid = 49,
   properties = {},
   tilesets = {
     {
@@ -594,6 +594,34 @@ return {
           y = -221.361,
           width = 29.3897,
           height = 28.1391,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 47,
+          name = "",
+          type = "",
+          shape = "rectangle",
+          x = -45.9635,
+          y = -220.389,
+          width = 29.0709,
+          height = 28.6781,
+          rotation = 0,
+          opacity = 1,
+          visible = true,
+          properties = {}
+        },
+        {
+          id = 48,
+          name = "panneau",
+          type = "",
+          shape = "rectangle",
+          x = 161.069,
+          y = -14.9283,
+          width = 28.6781,
+          height = 33.3923,
           rotation = 0,
           opacity = 1,
           visible = true,

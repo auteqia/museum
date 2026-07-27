@@ -75,6 +75,11 @@ nearby_pickup = nil
 -- solide (on peut se tenir dessus) et n'est jamais "consommé".
 nearby_fishing_spot = false
 
+-- Objet "à dialogue" (panneau, PNJ...) actuellement à portée, mis à jour
+-- par handle_collisions. Contient { name = ..., text = ... } ou nil.
+-- Voir dialog_registry plus bas.
+nearby_dialog_spot = nil
+
 -- Vrai si l'inventaire contient déjà cet objet
 function has_item(item_name)
     for _, existing in ipairs(inventory) do
@@ -113,12 +118,15 @@ end
 --     pickup_registry, pour mettre à jour `nearby_pickup`
 --   - La détection de proximité avec un point de pêche (objet nommé
 --     "phishing"), pour mettre à jour `nearby_fishing_spot`
+--   - La détection de proximité avec un panneau/PNJ connu de
+--     dialog_registry, pour mettre à jour `nearby_dialog_spot`
 -- Retourne true si le joueur est bloqué par une collision (à utiliser pour
 -- annuler son déplacement).
 function handle_collisions(mapData, p_x, p_y, p_w, p_h)
     local is_colliding = false
     nearby_pickup = nil
     nearby_fishing_spot = false
+    nearby_dialog_spot = nil
 
     for _, layer in ipairs(mapData.layers) do
         if layer.name == "Collisions" and layer.type == "objectgroup" then
@@ -127,6 +135,7 @@ function handle_collisions(mapData, p_x, p_y, p_w, p_h)
                 local key = item_label and (current_scene_name .. "_item_" .. obj.id) or nil
                 local already_collected = key ~= nil and collected_items[key]
                 local is_fishing_spot = obj.name == "phishing"
+                local dialog_text = dialog_registry[obj.name]
 
                 -- Un objet déjà ramassé disparaît complètement : il ne
                 -- bloque plus le passage et ne peut plus être détecté.
@@ -135,21 +144,24 @@ function handle_collisions(mapData, p_x, p_y, p_w, p_h)
                     local m_w, m_h = obj.width * 2, obj.height * 2
 
                     -- Un point de pêche n'est pas solide : on doit pouvoir
-                    -- se tenir dessus pour lancer sa ligne.
+                    -- se tenir dessus pour lancer sa ligne. Tout le reste
+                    -- (objets à ramasser, panneaux/PNJ, obstacles) l'est.
                     if not is_fishing_spot then
                         if checkCollision(p_x, p_y, p_w, p_h, m_x, m_y, m_w, m_h) then
                             is_colliding = true
                         end
                     end
 
-                    if item_label or is_fishing_spot then
+                    if item_label or is_fishing_spot or dialog_text then
                         local r_x, r_y = m_x - PICKUP_RANGE, m_y - PICKUP_RANGE
                         local r_w, r_h = m_w + PICKUP_RANGE * 2, m_h + PICKUP_RANGE * 2
                         if checkCollision(p_x, p_y, p_w, p_h, r_x, r_y, r_w, r_h) then
                             if item_label then
                                 nearby_pickup = { key = key, label = item_label }
-                            else
+                            elseif is_fishing_spot then
                                 nearby_fishing_spot = true
+                            else
+                                nearby_dialog_spot = { name = obj.name, text = dialog_text }
                             end
                         end
                     end
@@ -190,6 +202,38 @@ function update_dialog(dt)
         if dialog_timer <= 0 then
             clear_dialog()
         end
+    end
+end
+
+-- ==========================================
+-- PANNEAUX / PNJ : DIALOGUES (mécanique générique, réutilisable partout)
+-- ==========================================
+-- >>> POUR AJOUTER UN NOUVEAU PANNEAU OU PNJ AVEC DIALOGUE <<<
+--   1. Dans Tiled, sur le calque "Collisions" de la carte, donne un nom à
+--      l'objet (ex: "panneau_histoire" ou "pnj_gardien").
+--   2. Ajoute une ligne ci-dessous : ["panneau_histoire"] = "Le texte a afficher.".
+--   3. C'est tout ! Approche-toi et appuie sur A (ou Espace) pour lire, et
+--      encore une fois pour fermer. Ces objets restent solides (comme un
+--      meuble ou un PNJ), contrairement aux objets de pickup_registry.
+dialog_registry = {
+    panneau = "Bienvenue au musee ! Suivez le chemin pour decouvrir les expositions.",
+    pnj = "Salut, voyageur ! Il parait qu'on peut pecher juste a cote.",
+}
+
+-- Vrai tant qu'un dialogue de panneau/PNJ est affiché à l'écran : le
+-- prochain appui sur A le referme au lieu d'en rouvrir un autre aussitôt.
+dialog_awaiting_dismiss = false
+
+-- Ouvre le dialogue du panneau/PNJ actuellement à portée (nearby_dialog_spot),
+-- ou referme le dialogue en cours s'il y en a déjà un d'ouvert. Appelée par
+-- on_action_button_pressed (voir plus bas).
+function try_dialog_interact()
+    if dialog_awaiting_dismiss then
+        clear_dialog()
+        dialog_awaiting_dismiss = false
+    elseif nearby_dialog_spot then
+        show_dialog(nearby_dialog_spot.text)
+        dialog_awaiting_dismiss = true
     end
 end
 
@@ -412,15 +456,21 @@ end
 
 -- Action déclenchée par le bouton A (ou Espace sur PC). Une seule chose à
 -- la fois, par ordre de priorité :
---   1. Si un poisson mord, on ramène la ligne.
---   2. Sinon si un objet ramassable est à portée, on le ramasse.
---   3. Sinon si on est sur un point de pêche (avec la canne en poche), on
+--   1. Si un dialogue de panneau/PNJ est ouvert, on le referme.
+--   2. Sinon si un poisson mord, on ramène la ligne.
+--   3. Sinon si un objet ramassable est à portée, on le ramasse.
+--   4. Sinon si un panneau/PNJ est à portée, on ouvre son dialogue.
+--   5. Sinon si on est sur un point de pêche (avec la canne en poche), on
 --      lance une partie de pêche.
 function on_action_button_pressed()
-    if fishing_state == "biting" then
+    if dialog_awaiting_dismiss then
+        try_dialog_interact()
+    elseif fishing_state == "biting" then
         reel_in_fish()
     elseif nearby_pickup then
         try_pickup_interact()
+    elseif nearby_dialog_spot then
+        try_dialog_interact()
     elseif nearby_fishing_spot then
         start_fishing()
     end
