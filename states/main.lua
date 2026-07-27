@@ -29,8 +29,26 @@ end
 -- ==========================================
 -- FONCTION LOCALE DE DESSIN
 -- ==========================================
-local function drawTile(gid, wx, wy)
+-- love.graphics.newSpriteBatch n'existe pas sur cette version de
+-- LÖVEPotion (2.4.0) - on est donc revenu à un love.graphics.draw() par
+-- tuile. Mais dessiner TOUTE la carte (~1000 tuiles) à chaque frame plante
+-- la 3DS avec une exception ARM (testé et confirmé en conditions réelles),
+-- même si ça ne pose aucun souci en LÖVE desktop.
+--
+-- La vraie solution est le "culling" : la caméra n'affiche jamais qu'une
+-- fenêtre d'environ 400x240 pixels à la fois, donc on ne dessine que les
+-- tuiles qui tombent dans cette fenêtre (+ une marge d'une tuile), au lieu
+-- de la carte entière. Ça réduit les tuiles dessinées par frame de ~1000 à
+-- une centaine, quelle que soit la taille de la carte.
+local function drawTile(gid, wx, wy, tile_px, cam_x, cam_y)
     if gid <= 0 then return end
+
+    -- Culling : on ignore les tuiles hors du champ de la caméra.
+    if wx + tile_px < cam_x - tile_px or wx > cam_x + 400 + tile_px or
+       wy + tile_px < cam_y - tile_px or wy > cam_y + 240 + tile_px then
+        return
+    end
+
     local ts_index = find_tileset_index(gid)
     local ts = mapData.tilesets[ts_index]
     local local_id = gid - ts.firstgid
@@ -40,7 +58,11 @@ local function drawTile(gid, wx, wy)
     end
 end
 
-local function drawTileLayer(layer, tileW, tileH)
+local function drawTileLayer(layer, tileW, tileH, cam_x, cam_y)
+    -- Les tuiles sont dessinées à l'échelle x2, donc leur taille réelle à
+    -- l'écran est tileW*2 x tileH*2 (utilisé pour le culling ci-dessus).
+    local tile_px = tileW * 2
+
     if layer.chunks then
         -- Carte "infinie" : les tuiles sont regroupées en morceaux (chunks)
         -- pouvant démarrer à des coordonnées négatives.
@@ -48,7 +70,7 @@ local function drawTileLayer(layer, tileW, tileH)
             for i, gid in ipairs(chunk.data) do
                 local tx = chunk.x + ((i - 1) % chunk.width)
                 local ty = chunk.y + math.floor((i - 1) / chunk.width)
-                drawTile(gid, tx * tileW * 2, ty * tileH * 2)
+                drawTile(gid, tx * tileW * 2, ty * tileH * 2, tile_px, cam_x, cam_y)
             end
         end
     else
@@ -56,18 +78,19 @@ local function drawTileLayer(layer, tileW, tileH)
         for i, gid in ipairs(layer.data) do
             local x = ((i - 1) % layer.width) * tileW
             local y = math.floor((i - 1) / layer.width) * tileH
-            drawTile(gid, x * 2, y * 2)
+            drawTile(gid, x * 2, y * 2, tile_px, cam_x, cam_y)
         end
     end
 end
 
-local function drawMap()
+local function drawMap(cam_x, cam_y)
     local tileW = mapData.tilewidth
     local tileH = mapData.tileheight
 
+    love.graphics.setColor(1, 1, 1)
     for _, layer in ipairs(mapData.layers) do
         if layer.type == "tilelayer" then
-            drawTileLayer(layer, tileW, tileH)
+            drawTileLayer(layer, tileW, tileH, cam_x, cam_y)
         end
     end
 end
@@ -92,8 +115,8 @@ end
 -- CHARGEMENT DE LA SALLE
 -- ==========================================
 function state.load()
-    -- 1. On charge la carte principale et TOUS ses tilesets (une carte
-    -- Tiled peut en référencer plusieurs : bâtiments, eau, véhicules, PNJ...)
+    -- On charge la carte principale et TOUS ses tilesets (une carte Tiled
+    -- peut en référencer plusieurs : bâtiments, eau, véhicules, PNJ...)
     mapData = require("assets.lua.main")
     tilesetImages = {}
     tilesetQuads = {}
@@ -183,9 +206,8 @@ function state.draw(screen_name)
         love.graphics.push()
         love.graphics.translate(-math.floor(cam_x), -math.floor(cam_y))
 
-        -- Dessin de la carte et du joueur
-        love.graphics.setColor(1, 1, 1)
-        drawMap()
+        -- Dessin de la carte (avec culling, voir drawTile) et du joueur
+        drawMap(cam_x, cam_y)
 
         love.graphics.setColor(0, 1, 0)
         love.graphics.circle("fill", player.x, player.y, 20)

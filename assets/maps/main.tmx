@@ -6,7 +6,7 @@
  <tileset firstgid="1" name="mini" tilewidth="16" tileheight="16" tilecount="72" columns="8">
   <image source="../tileset/ME_Theme_Sorter_16x16/4_Generic_Building_Singles_16x16/ME_Singles_Generic_Building_16x16_Hardware_Store.png" width="128" height="144"/>
  </tileset>
- <tileset firstgid="73" name="water" tilewidth="16" tileheight="16" tilecount="1" columns="1">
+<!-- <tileset firstgid="73" name="water" tilewidth="16" tileheight="16" tilecount="1" columns="1">
   <image source="../tileset/Modern_Exteriors_Complete_Singles_16x16/ME_Singles_Terrains_and_Fences_16x16_Deep_Water_1_1.png" width="16" height="16"/>
  </tileset>
  <tileset firstgid="74" name="voiture" tilewidth="16" tileheight="16" tilecount="15" columns="5">
@@ -14,7 +14,7 @@
  </tileset>
  <tileset firstgid="89" name="pnj" tilewidth="16" tileheight="16" tilecount="4" columns="2">
   <image source="../tileset/Modern_Exteriors_Complete_Singles_16x16/21_Beach_16x16_Medium_Sea_Rock_3_Vers_1.png" width="32" height="32"/>
- </tileset>
+ </tileset> -->
  <layer id="1" name="Tile Layer 1" width="30" height="20">
   <data encoding="csv">
    <chunk x="-32" y="-16" width="16" height="16">

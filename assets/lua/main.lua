@@ -41,93 +41,6 @@ return {
       wangsets = {},
       tilecount = 72,
       tiles = {}
-    },
-    {
-      name = "water",
-      firstgid = 73,
-      class = "",
-      tilewidth = 16,
-      tileheight = 16,
-      spacing = 0,
-      margin = 0,
-      columns = 1,
-      image = "../tileset/Modern_Exteriors_Complete_Singles_16x16/ME_Singles_Terrains_and_Fences_16x16_Deep_Water_1_1.png",
-      imagewidth = 16,
-      imageheight = 16,
-      objectalignment = "unspecified",
-      tilerendersize = "tile",
-      fillmode = "stretch",
-      tileoffset = {
-        x = 0,
-        y = 0
-      },
-      grid = {
-        orientation = "orthogonal",
-        width = 16,
-        height = 16
-      },
-      properties = {},
-      wangsets = {},
-      tilecount = 1,
-      tiles = {}
-    },
-    {
-      name = "voiture",
-      firstgid = 74,
-      class = "",
-      tilewidth = 16,
-      tileheight = 16,
-      spacing = 0,
-      margin = 0,
-      columns = 5,
-      image = "../tileset/Modern_Exteriors_Complete_Singles_16x16/ME_Singles_Vehicles_16x16_Car_Right_10.png",
-      imagewidth = 80,
-      imageheight = 48,
-      objectalignment = "unspecified",
-      tilerendersize = "tile",
-      fillmode = "stretch",
-      tileoffset = {
-        x = 0,
-        y = 0
-      },
-      grid = {
-        orientation = "orthogonal",
-        width = 16,
-        height = 16
-      },
-      properties = {},
-      wangsets = {},
-      tilecount = 15,
-      tiles = {}
-    },
-    {
-      name = "pnj",
-      firstgid = 89,
-      class = "",
-      tilewidth = 16,
-      tileheight = 16,
-      spacing = 0,
-      margin = 0,
-      columns = 2,
-      image = "../tileset/Modern_Exteriors_Complete_Singles_16x16/21_Beach_16x16_Medium_Sea_Rock_3_Vers_1.png",
-      imagewidth = 32,
-      imageheight = 32,
-      objectalignment = "unspecified",
-      tilerendersize = "tile",
-      fillmode = "stretch",
-      tileoffset = {
-        x = 0,
-        y = 0
-      },
-      grid = {
-        orientation = "orthogonal",
-        width = 16,
-        height = 16
-      },
-      properties = {},
-      wangsets = {},
-      tilecount = 4,
-      tiles = {}
     }
   },
   layers = {
@@ -167,7 +80,7 @@ return {
             18, 19, 20, 21, 22, 26, 27, 28, 29, 26, 18, 18, 19, 20, 18, 18,
             18, 19, 20, 21, 22, 26, 27, 28, 29, 30, 18, 26, 18, 18, 26, 18,
             18, 19, 20, 21, 22, 26, 50, 51, 29, 30, 18, 19, 26, 26, 27, 26,
-            18, 19, 50, 51, 22, 50, 51, 51, 29, 30, 26, 50, 51, 26, 27, 28
+            18, 19, 50, 51, 22, 50, 51, 51, 29, 30, 26, 50, 51, 26, 27, 28,
           }
         },
         {
@@ -188,7 +101,7 @@ return {
             18, 26, 27, 28, 26, 18, 19, 20, 21, 34, 35, 36, 37, 38, 38, 10,
             26, 18, 19, 20, 26, 18, 19, 20, 21, 22, 34, 35, 36, 37, 38, 10,
             26, 18, 19, 20, 26, 18, 19, 20, 21, 22, 34, 35, 36, 37, 38, 10,
-            29, 50, 50, 50, 51, 18, 50, 51, 21, 22, 34, 69, 70, 37, 38, 69
+            29, 50, 50, 50, 51, 18, 50, 51, 21, 22, 34, 69, 70, 37, 38, 69,
           }
         },
         {
@@ -209,7 +122,7 @@ return {
             11, 12, 13, 14, 38, 12, 13, 14, 22, 37, 38, 11, 12, 13, 14, 0,
             11, 12, 13, 14, 38, 12, 13, 14, 30, 37, 38, 11, 12, 13, 14, 0,
             11, 12, 13, 14, 38, 13, 14, 14, 38, 37, 38, 11, 12, 13, 14, 0,
-            69, 69, 70, 22, 69, 70, 14, 22, 36, 37, 69, 70, 12, 13, 14, 0
+            69, 69, 70, 22, 69, 70, 14, 22, 36, 37, 69, 70, 12, 13, 14, 0,
           }
         },
         {
@@ -230,7 +143,7 @@ return {
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
           }
         },
         {
@@ -251,7 +164,7 @@ return {
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
           }
         },
         {
@@ -272,7 +185,7 @@ return {
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
           }
         }
       }
