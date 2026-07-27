@@ -43,8 +43,32 @@ function change_scene(scene_name, spawn_x, spawn_y)
 end
 
 -- ==========================================
--- OBJETS À RAMASSER
+-- OBJETS À RAMASSER (mécanique générique, réutilisable dans toutes les salles)
 -- ==========================================
+-- >>> POUR AJOUTER UN NOUVEL OBJET RAMASSABLE (ex: un poisson, une clé...) <<<
+--   1. Dans Tiled, sur le calque "Collisions" de la carte, donne un nom à
+--      l'objet (ex: "cle_rouillee"). Ce nom sert uniquement d'identifiant
+--      technique, pas besoin d'accents ni d'espaces.
+--   2. Ajoute une ligne ci-dessous : ["cle_rouillee"] = "Clé rouillée".
+--      La valeur est le texte qui apparaîtra dans l'inventaire.
+--   3. C'est tout ! Aucune autre modification de code n'est nécessaire :
+--      la détection de proximité et la touche A fonctionnent automatiquement
+--      pour n'importe quelle salle qui appelle handle_collisions().
+pickup_registry = {
+    canneapeche = "Canne a peche",
+}
+
+-- Distance (en pixels, à l'échelle x2 déjà appliquée) au-delà de la boîte de
+-- l'objet à partir de laquelle on considère que le joueur est "à portée"
+-- pour ramasser avec la touche A.
+local PICKUP_RANGE = 16
+
+-- Objet ramassable actuellement à portée du joueur (mis à jour à chaque
+-- frame par handle_collisions). Contient { key = ..., label = ... } ou nil
+-- si aucun objet n'est à portée. Utilisé par le prompt à l'écran et par
+-- try_pickup_interact().
+nearby_pickup = nil
+
 -- Ajoute un objet à l'inventaire (sans doublon)
 function add_item(item_name)
     for _, existing in ipairs(inventory) do
@@ -54,27 +78,62 @@ function add_item(item_name)
     print("Objet récupéré : " .. item_name)
 end
 
--- À appeler depuis state.update() de chaque salle : vérifie si le joueur
--- marche sur un objet du calque d'objets "Items" de la carte, et le ramasse.
--- Un objet ramassé ne réapparaît plus, même après un changement de salle
--- ou un rechargement de partie.
-function try_pickup_items(mapData, p_x, p_y, p_w, p_h)
+-- Ramasse l'objet actuellement pointé par `nearby_pickup`, s'il y en a un.
+-- Appelé quand le joueur appuie sur A (voir love.gamepadpressed /
+-- love.keypressed plus bas). Un objet ramassé est mémorisé dans
+-- collected_items et ne réapparaît plus (même après un changement de salle
+-- ou un rechargement de partie), et ne bloque plus le déplacement.
+function try_pickup_interact()
+    if nearby_pickup then
+        collected_items[nearby_pickup.key] = true
+        add_item(nearby_pickup.label)
+        nearby_pickup = nil
+    end
+end
+
+-- À appeler depuis state.update() de CHAQUE salle, avec la position du
+-- joueur après déplacement (p_x, p_y, p_w, p_h = boîte du joueur).
+-- Parcourt le calque d'objets "Collisions" de la carte et gère en une seule
+-- passe :
+--   - Le blocage de déplacement contre tous les objets (murs, meubles...)
+--   - La détection de proximité avec un objet ramassable connu de
+--     pickup_registry, pour mettre à jour `nearby_pickup`
+-- Retourne true si le joueur est bloqué par une collision (à utiliser pour
+-- annuler son déplacement).
+function handle_collisions(mapData, p_x, p_y, p_w, p_h)
+    local is_colliding = false
+    nearby_pickup = nil
+
     for _, layer in ipairs(mapData.layers) do
-        if layer.name == "Items" and layer.type == "objectgroup" then
+        if layer.name == "Collisions" and layer.type == "objectgroup" then
             for _, obj in ipairs(layer.objects) do
-                local key = current_scene_name .. "_item_" .. obj.id
-                if not collected_items[key] then
+                local item_label = pickup_registry[obj.name]
+                local key = item_label and (current_scene_name .. "_item_" .. obj.id) or nil
+                local already_collected = key ~= nil and collected_items[key]
+
+                -- Un objet déjà ramassé disparaît complètement : il ne
+                -- bloque plus le passage et ne peut plus être détecté.
+                if not already_collected then
                     local m_x, m_y = obj.x * 2, obj.y * 2
                     local m_w, m_h = obj.width * 2, obj.height * 2
 
                     if checkCollision(p_x, p_y, p_w, p_h, m_x, m_y, m_w, m_h) then
-                        collected_items[key] = true
-                        add_item(obj.name)
+                        is_colliding = true
+                    end
+
+                    if item_label then
+                        local r_x, r_y = m_x - PICKUP_RANGE, m_y - PICKUP_RANGE
+                        local r_w, r_h = m_w + PICKUP_RANGE * 2, m_h + PICKUP_RANGE * 2
+                        if checkCollision(p_x, p_y, p_w, p_h, r_x, r_y, r_w, r_h) then
+                            nearby_pickup = { key = key, label = item_label }
+                        end
                     end
                 end
             end
         end
     end
+
+    return is_colliding
 end
 
 -- ==========================================
@@ -212,15 +271,21 @@ function love.keypressed(key)
     -- Sur PC : Touche S pour Sauvegarder, L pour Charger
     if key == "s" then save_game() end
     if key == "l" then load_game() end
+    -- Touche Espace : équivalent PC du bouton A (ramasser un objet à portée)
+    if key == "space" then try_pickup_interact() end
 end
 
 function love.gamepadpressed(joystick, button)
     -- Sur 3DS : Start (bouton "start") pour Sauvegarder, Select (bouton "back") pour Charger
-    if button == "start" then 
-        save_game() 
+    if button == "start" then
+        save_game()
     end
-    if button == "back" then 
-        load_game() 
+    if button == "back" then
+        load_game()
+    end
+    -- Bouton A : ramasser l'objet actuellement à portée (voir pickup_registry)
+    if button == "a" then
+        try_pickup_interact()
     end
 end
 

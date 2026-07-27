@@ -44,13 +44,29 @@ local function drawMap()
     end
 end
 
+-- Résout le chemin d'image d'un tileset (relatif à assets/maps/, comme dans
+-- le .tmx) vers un chemin utilisable par love.filesystem, en respectant les
+-- éventuels sous-dossiers et remontées ".." plutôt que de ne garder que le
+-- nom de fichier.
+local function resolve_map_asset_path(relative_path)
+    local parts = { "assets", "maps" }
+    for segment in relative_path:gmatch("[^/]+") do
+        if segment == ".." then
+            table.remove(parts)
+        elseif segment ~= "." then
+            table.insert(parts, segment)
+        end
+    end
+    return table.concat(parts, "/")
+end
+
 -- ==========================================
 -- CHARGEMENT DE LA SALLE
 -- ==========================================
 function state.load()
     -- 1. On charge la carte principale et son tileset
     mapData = require("assets.lua.main")
-    tilesetImage = love.graphics.newImage("assets/tileset/" .. mapData.tilesets[1].image:match("[^/]+$"))
+    tilesetImage = love.graphics.newImage(resolve_map_asset_path(mapData.tilesets[1].image))
 
     local tileW = mapData.tilesets[1].tilewidth
     local tileH = mapData.tilesets[1].tileheight
@@ -97,30 +113,18 @@ function state.update(dt)
     local next_y = player.y + dy * player.speed * dt
 
     -- ==========================================
-    -- GESTION DES COLLISIONS ET DES OBJETS
+    -- GESTION DES COLLISIONS ET DES OBJETS RAMASSABLES
     -- ==========================================
-    local is_colliding = false
+    -- handle_collisions() (dans main.lua) gère à la fois le blocage contre
+    -- les objets du calque "Collisions" et la détection des objets
+    -- ramassables (voir pickup_registry dans main.lua). C'est la même
+    -- fonction pour toutes les salles : rien à ajouter ici pour un nouvel
+    -- objet, tout se configure dans pickup_registry.
     local p_w, p_h = 40, 40 -- Taille réelle du joueur à l'écran
     local p_x = next_x - 20
     local p_y = next_y - 20
 
-    try_pickup_items(mapData, p_x, p_y, p_w, p_h)
-
-    for _, layer in ipairs(mapData.layers) do
-        if layer.name == "Collisions" and layer.type == "objectgroup" then
-            for _, obj in ipairs(layer.objects) do
-                -- ON MULTIPLIE ICI POUR CORRESPONDRE AU DESSIN (Zoom x2)
-                local m_x = obj.x * 2
-                local m_y = obj.y * 2
-                local m_w = obj.width * 2
-                local m_h = obj.height * 2
-
-                if checkCollision(p_x, p_y, p_w, p_h, m_x, m_y, m_w, m_h) then
-                    is_colliding = true
-                end
-            end
-        end
-    end
+    local is_colliding = handle_collisions(mapData, p_x, p_y, p_w, p_h)
 
     if not is_colliding then
         player.x = next_x
@@ -144,6 +148,15 @@ function state.draw(screen_name)
         love.graphics.setColor(0, 1, 0)
         love.graphics.circle("fill", player.x, player.y, 20)
         love.graphics.pop()
+
+        -- Prompt "Appuyez sur A" quand un objet ramassable est à portée
+        -- (nearby_pickup est mis à jour par handle_collisions dans main.lua)
+        if nearby_pickup then
+            love.graphics.setColor(0, 0, 0, 0.6)
+            love.graphics.rectangle("fill", 0, 210, 400, 30)
+            love.graphics.setColor(1, 1, 1)
+            love.graphics.print("Appuyez sur A : Ramasser " .. nearby_pickup.label, 10, 217)
+        end
 
     else
         -- Écran du bas : Interface spécifique
