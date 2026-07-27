@@ -14,12 +14,10 @@ tools that I use:
 
 
 TODO:
-- make a save system
 - make an exit system
 - Inventory & better bottom screen
 - make panel for lore dropping
 - make transition between two layouts
-- make items on the floor
 - make artifact room (picked up from every room)
 - make fighting system, with probablity to phish a fish, like 1/10. Got the timing on pressing A
 - fishing system with fish 
@@ -36,3 +34,5 @@ TODO:
 important things done:
 - sprites
 - make a door to change de map into another room 
+- make a save system
+- make items on the floor

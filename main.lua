@@ -69,11 +69,23 @@ local PICKUP_RANGE = 16
 -- try_pickup_interact().
 nearby_pickup = nil
 
+-- Vrai si le joueur est à portée d'un point de pêche (objet nommé
+-- "phishing" sur le calque "Collisions"), mis à jour par handle_collisions.
+-- Contrairement aux objets de pickup_registry, un point de pêche n'est pas
+-- solide (on peut se tenir dessus) et n'est jamais "consommé".
+nearby_fishing_spot = false
+
+-- Vrai si l'inventaire contient déjà cet objet
+function has_item(item_name)
+    for _, existing in ipairs(inventory) do
+        if existing == item_name then return true end
+    end
+    return false
+end
+
 -- Ajoute un objet à l'inventaire (sans doublon)
 function add_item(item_name)
-    for _, existing in ipairs(inventory) do
-        if existing == item_name then return end
-    end
+    if has_item(item_name) then return end
     table.insert(inventory, item_name)
     print("Objet récupéré : " .. item_name)
 end
@@ -95,14 +107,18 @@ end
 -- joueur après déplacement (p_x, p_y, p_w, p_h = boîte du joueur).
 -- Parcourt le calque d'objets "Collisions" de la carte et gère en une seule
 -- passe :
---   - Le blocage de déplacement contre tous les objets (murs, meubles...)
+--   - Le blocage de déplacement contre tous les objets solides (murs,
+--     meubles...)
 --   - La détection de proximité avec un objet ramassable connu de
 --     pickup_registry, pour mettre à jour `nearby_pickup`
+--   - La détection de proximité avec un point de pêche (objet nommé
+--     "phishing"), pour mettre à jour `nearby_fishing_spot`
 -- Retourne true si le joueur est bloqué par une collision (à utiliser pour
 -- annuler son déplacement).
 function handle_collisions(mapData, p_x, p_y, p_w, p_h)
     local is_colliding = false
     nearby_pickup = nil
+    nearby_fishing_spot = false
 
     for _, layer in ipairs(mapData.layers) do
         if layer.name == "Collisions" and layer.type == "objectgroup" then
@@ -110,6 +126,7 @@ function handle_collisions(mapData, p_x, p_y, p_w, p_h)
                 local item_label = pickup_registry[obj.name]
                 local key = item_label and (current_scene_name .. "_item_" .. obj.id) or nil
                 local already_collected = key ~= nil and collected_items[key]
+                local is_fishing_spot = obj.name == "phishing"
 
                 -- Un objet déjà ramassé disparaît complètement : il ne
                 -- bloque plus le passage et ne peut plus être détecté.
@@ -117,15 +134,23 @@ function handle_collisions(mapData, p_x, p_y, p_w, p_h)
                     local m_x, m_y = obj.x * 2, obj.y * 2
                     local m_w, m_h = obj.width * 2, obj.height * 2
 
-                    if checkCollision(p_x, p_y, p_w, p_h, m_x, m_y, m_w, m_h) then
-                        is_colliding = true
+                    -- Un point de pêche n'est pas solide : on doit pouvoir
+                    -- se tenir dessus pour lancer sa ligne.
+                    if not is_fishing_spot then
+                        if checkCollision(p_x, p_y, p_w, p_h, m_x, m_y, m_w, m_h) then
+                            is_colliding = true
+                        end
                     end
 
-                    if item_label then
+                    if item_label or is_fishing_spot then
                         local r_x, r_y = m_x - PICKUP_RANGE, m_y - PICKUP_RANGE
                         local r_w, r_h = m_w + PICKUP_RANGE * 2, m_h + PICKUP_RANGE * 2
                         if checkCollision(p_x, p_y, p_w, p_h, r_x, r_y, r_w, r_h) then
-                            nearby_pickup = { key = key, label = item_label }
+                            if item_label then
+                                nearby_pickup = { key = key, label = item_label }
+                            else
+                                nearby_fishing_spot = true
+                            end
                         end
                     end
                 end
@@ -134,6 +159,122 @@ function handle_collisions(mapData, p_x, p_y, p_w, p_h)
     end
 
     return is_colliding
+end
+
+-- ==========================================
+-- BOÎTE DE DIALOGUE (mini système générique de messages à l'écran)
+-- ==========================================
+-- Message actuellement affiché (ou nil). dialog_timer est soit un nombre de
+-- secondes avant disparition automatique, soit nil pour un message qui
+-- reste affiché tant qu'on ne le remplace/efface pas explicitement.
+dialog_message = nil
+dialog_timer = nil
+
+-- Affiche un message à l'écran. `duration` (optionnel) : nombre de secondes
+-- avant que le message ne disparaisse tout seul ; si omis, le message reste
+-- affiché jusqu'au prochain show_dialog()/clear_dialog().
+function show_dialog(text, duration)
+    dialog_message = text
+    dialog_timer = duration
+end
+
+function clear_dialog()
+    dialog_message = nil
+    dialog_timer = nil
+end
+
+-- À appeler depuis state.update(dt) de chaque salle.
+function update_dialog(dt)
+    if dialog_message and dialog_timer then
+        dialog_timer = dialog_timer - dt
+        if dialog_timer <= 0 then
+            clear_dialog()
+        end
+    end
+end
+
+-- ==========================================
+-- SYSTÈME DE PÊCHE (mécanique générique, réutilisable dans toutes les salles)
+-- ==========================================
+-- >>> POUR AJOUTER UN NOUVEAU POISSON <<<
+--   Ajoute simplement une ligne dans fish_list ci-dessous, avec son nom et
+--   sa probabilité en %. La somme de toutes les probabilités doit faire 100.
+fish_list = {
+    { name = "Saumon",           chance = 8 },
+    { name = "Poisson-globe",    chance = 2 },
+    { name = "Truite",           chance = 15 },
+    { name = "Carpe",            chance = 15 },
+    { name = "Anguille",         chance = 10 },
+    { name = "Maquereau",        chance = 15 },
+    { name = "Thon",             chance = 5 },
+    { name = "Sardine",          chance = 20 },
+    { name = "Espadon",          chance = 3 },
+    { name = "Vieille botte",    chance = 7 },
+}
+
+-- Tire un poisson au hasard en respectant les probabilités de fish_list.
+local function roll_fish()
+    local roll = math.random() * 100
+    local cumulative = 0
+    for _, fish in ipairs(fish_list) do
+        cumulative = cumulative + fish.chance
+        if roll <= cumulative then
+            return fish.name
+        end
+    end
+    return fish_list[#fish_list].name -- filet de sécurité (arrondis)
+end
+
+-- État de la partie de pêche en cours :
+--   nil      -> pas en train de pêcher
+--   "waiting" -> ligne à l'eau, on attend une durée aléatoire
+--   "biting"  -> ça mord ! en attente d'appui sur A pour ramener
+fishing_state = nil
+fishing_timer = 0
+
+-- Lance une partie de pêche. Appelée quand le joueur appuie sur A alors
+-- qu'il est à portée d'un point de pêche (nearby_fishing_spot) et qu'il a
+-- une canne à pêche dans son inventaire.
+function start_fishing()
+    if fishing_state ~= nil then return end
+    if not has_item("Canne a peche") then
+        show_dialog("Il vous faut une canne a peche !", 2)
+        return
+    end
+
+    fishing_state = "waiting"
+    fishing_timer = 4 + math.random() * 6 -- entre 4 et 10 secondes
+    show_dialog("Vous lancez votre ligne a l'eau...", 2)
+end
+
+-- À appeler depuis state.update(dt) de chaque salle. Fait avancer le
+-- minuteur de pêche et passe de "waiting" à "biting" une fois le délai
+-- aléatoire écoulé, en affichant le message qui invite à ramener la ligne.
+function update_fishing(dt)
+    if fishing_state == "waiting" then
+        fishing_timer = fishing_timer - dt
+        if fishing_timer <= 0 then
+            fishing_state = "biting"
+            show_dialog("Ca mord ! Appuyez sur A pour ramener votre ligne !")
+        end
+    end
+end
+
+-- Ramène la ligne. Appelée quand le joueur appuie sur A pendant que
+-- fishing_state == "biting". Tire un poisson au hasard (voir fish_list),
+-- l'ajoute à l'inventaire, et termine la partie de pêche.
+--
+-- Note : contrairement à add_item() (utilisé pour les objets clés comme la
+-- canne à pêche, qui ne doivent exister qu'en un seul exemplaire), les
+-- poissons s'empilent : attraper deux fois un saumon doit donner deux
+-- saumons dans l'inventaire, donc on les ajoute directement sans
+-- déduplication.
+function reel_in_fish()
+    if fishing_state ~= "biting" then return end
+    local fish_name = roll_fish()
+    table.insert(inventory, fish_name)
+    show_dialog("Vous avez attrape : " .. fish_name .. " !", 3)
+    fishing_state = nil
 end
 
 -- ==========================================
@@ -177,6 +318,7 @@ local function serialize_value(value)
     end
 end
 
+-- save the game inside a conf file called savegame.lua, which will be loaded when the game starts
 function save_game()
     local save_data = {
         scene = current_scene_name,
@@ -227,13 +369,17 @@ end
 -- ==========================================
 function love.load()
     -- Définit le dossier où le jeu s'enregistre sur la 3DS/PC
-    love.filesystem.setIdentity("mon_jeu_musee") 
-    
+    love.filesystem.setIdentity("mon_jeu_musee")
+
     is_3ds = (love.system.getOS() == "Horizon")
     if not is_3ds then
         love.window.setMode(400, 500)
     end
-    
+
+    -- Sans ça, math.random() donnerait toujours la même suite de poissons
+    -- à chaque lancement du jeu.
+    math.randomseed(love.timer.getTime() * 1000)
+
     change_scene("main", 300, 200)
 end
 
@@ -264,6 +410,22 @@ function love.draw(screen)
     end
 end
 
+-- Action déclenchée par le bouton A (ou Espace sur PC). Une seule chose à
+-- la fois, par ordre de priorité :
+--   1. Si un poisson mord, on ramène la ligne.
+--   2. Sinon si un objet ramassable est à portée, on le ramasse.
+--   3. Sinon si on est sur un point de pêche (avec la canne en poche), on
+--      lance une partie de pêche.
+function on_action_button_pressed()
+    if fishing_state == "biting" then
+        reel_in_fish()
+    elseif nearby_pickup then
+        try_pickup_interact()
+    elseif nearby_fishing_spot then
+        start_fishing()
+    end
+end
+
 -- ==========================================
 -- CONTRÔLES : RACCOURCIS POUR TESTER LA SAUVEGARDE
 -- ==========================================
@@ -271,8 +433,8 @@ function love.keypressed(key)
     -- Sur PC : Touche S pour Sauvegarder, L pour Charger
     if key == "s" then save_game() end
     if key == "l" then load_game() end
-    -- Touche Espace : équivalent PC du bouton A (ramasser un objet à portée)
-    if key == "space" then try_pickup_interact() end
+    -- Touche Espace : équivalent PC du bouton A
+    if key == "space" then on_action_button_pressed() end
 end
 
 function love.gamepadpressed(joystick, button)
@@ -283,9 +445,9 @@ function love.gamepadpressed(joystick, button)
     if button == "back" then
         load_game()
     end
-    -- Bouton A : ramasser l'objet actuellement à portée (voir pickup_registry)
+    -- Bouton A : ramasser un objet à portée, ramener sa ligne, ou pêcher
     if button == "a" then
-        try_pickup_interact()
+        on_action_button_pressed()
     end
 end
 
