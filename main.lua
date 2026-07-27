@@ -1,53 +1,190 @@
--- state manager for managing different rooms/scenes in the game
-
--- global variable to hold the current state
-player = { x = 00, y = 0, speed = 200 }
+-- ==========================================
+-- VARIABLES GLOBALES DU JEU
+-- ==========================================
+player = { x = 0, y = 0, speed = 200 }
 touch_x, touch_y = 0, 0
 is_touching = false
 is_3ds = false
 
--- Notre variable qui contiendra la scène active
+-- Système d'Inventaire
+inventory = { "Billet d'entree" }
+
+-- Objets déjà ramassés (clé = "scene_item_<id>"), pour ne pas les faire réapparaître
+collected_items = {}
+
+-- Système de progression (Lore, dialogues, quêtes)
+game_flags = {
+    has_talked_to_guide = false,
+    museum_door_unlocked = true,
+    boss_defeated = false
+}
+
+-- État actuel de la scène
+current_scene_name = nil
 current_state = nil
 
--- La fonction magique pour changer de pièce
+-- ==========================================
+-- FONCTIONS DU MOTEUR (SCÈNES)
+-- ==========================================
 function change_scene(scene_name, spawn_x, spawn_y)
-    -- 1. On charge le nouveau fichier (ex: "states.museum")
+    current_scene_name = scene_name
     local new_state = require("states." .. scene_name)
     
-    -- 2. On exécute sa fonction load() pour préparer sa carte et ses images
     if new_state.load then
         new_state.load()
     end
     
-    -- 3. On place le joueur à son point d'apparition spécifique
     if spawn_x and spawn_y then
         player.x = spawn_x
         player.y = spawn_y
     end
     
-    -- 4. On remplace officiellement la scène active
     current_state = new_state
 end
 
+-- ==========================================
+-- OBJETS À RAMASSER
+-- ==========================================
+-- Ajoute un objet à l'inventaire (sans doublon)
+function add_item(item_name)
+    for _, existing in ipairs(inventory) do
+        if existing == item_name then return end
+    end
+    table.insert(inventory, item_name)
+    print("Objet récupéré : " .. item_name)
+end
+
+-- À appeler depuis state.update() de chaque salle : vérifie si le joueur
+-- marche sur un objet du calque d'objets "Items" de la carte, et le ramasse.
+-- Un objet ramassé ne réapparaît plus, même après un changement de salle
+-- ou un rechargement de partie.
+function try_pickup_items(mapData, p_x, p_y, p_w, p_h)
+    for _, layer in ipairs(mapData.layers) do
+        if layer.name == "Items" and layer.type == "objectgroup" then
+            for _, obj in ipairs(layer.objects) do
+                local key = current_scene_name .. "_item_" .. obj.id
+                if not collected_items[key] then
+                    local m_x, m_y = obj.x * 2, obj.y * 2
+                    local m_w, m_h = obj.width * 2, obj.height * 2
+
+                    if checkCollision(p_x, p_y, p_w, p_h, m_x, m_y, m_w, m_h) then
+                        collected_items[key] = true
+                        add_item(obj.name)
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- ==========================================
+-- SYSTÈME DE SAUVEGARDE ET CHARGEMENT
+-- ==========================================
+-- Transforme une valeur Lua (string, number, boolean, table) en code Lua
+-- valide, en échappant correctement les chaînes (gère les guillemets,
+-- retours à la ligne, etc. contrairement à une simple concaténation).
+local function serialize_value(value)
+    local value_type = type(value)
+
+    if value_type == "string" then
+        return string.format("%q", value)
+    elseif value_type == "number" or value_type == "boolean" then
+        return tostring(value)
+    elseif value_type == "table" then
+        local parts = {}
+
+        -- Partie "liste" (inventory, etc.)
+        for _, item in ipairs(value) do
+            table.insert(parts, serialize_value(item))
+        end
+
+        -- Partie "dictionnaire" (flags, collected_items, etc.)
+        for k, v in pairs(value) do
+            local is_array_index = type(k) == "number" and k >= 1 and k <= #value and math.floor(k) == k
+            if not is_array_index then
+                local key_str
+                if type(k) == "string" and k:match("^[%a_][%w_]*$") then
+                    key_str = k
+                else
+                    key_str = "[" .. serialize_value(k) .. "]"
+                end
+                table.insert(parts, key_str .. " = " .. serialize_value(v))
+            end
+        end
+
+        return "{" .. table.concat(parts, ", ") .. "}"
+    else
+        error("Type non supporté pour la sauvegarde : " .. value_type)
+    end
+end
+
+function save_game()
+    local save_data = {
+        scene = current_scene_name,
+        player_x = player.x,
+        player_y = player.y,
+        inventory = inventory,
+        flags = game_flags,
+        collected_items = collected_items
+    }
+
+    local save_data_string = "return " .. serialize_value(save_data)
+
+    local success, message = love.filesystem.write("savegame.lua", save_data_string)
+    if success then
+        print("Partie sauvegardée avec succès !")
+    else
+        print("Erreur lors de la sauvegarde : " .. tostring(message))
+    end
+end
+
+function load_game()
+    -- On vérifie d'abord si le fichier existe
+    if love.filesystem.getInfo("savegame.lua") then
+        -- On charge le fichier sauvegardé
+        local chunk, load_error = love.filesystem.load("savegame.lua")
+        if chunk then
+            -- On exécute le code du fichier pour récupérer nos données
+            local saved_data = chunk()
+
+            -- On restaure nos variables globales
+            inventory = saved_data.inventory or { "Billet d'entree" }
+            game_flags = saved_data.flags or game_flags
+            collected_items = saved_data.collected_items or {}
+
+            -- On téléporte le joueur là où il était
+            change_scene(saved_data.scene, saved_data.player_x, saved_data.player_y)
+            print("Partie chargée avec succès !")
+        else
+            print("Erreur lors du chargement : " .. tostring(load_error))
+        end
+    else
+        print("Aucune sauvegarde trouvée.")
+    end
+end
+
+-- ==========================================
+-- BOUCLE PRINCIPALE LÖVE
+-- ==========================================
 function love.load()
+    -- Définit le dossier où le jeu s'enregistre sur la 3DS/PC
+    love.filesystem.setIdentity("mon_jeu_musee") 
+    
     is_3ds = (love.system.getOS() == "Horizon")
     if not is_3ds then
-        -- 400 de large, 500 de haut (240 pour l'écran du haut + 260 pour le bas)
         love.window.setMode(400, 500)
     end
-    -- On démarre le jeu dans le train !
-    change_scene("train", 400, 120)
+    
+    change_scene("main", 300, 200)
 end
 
 function love.update(dt)
-    -- On passe le relais à la scène active
     if current_state and current_state.update then
         current_state.update(dt)
     end
 end
 
 function draw_content(screen_name)
-    -- On passe le relais à la scène active
     if current_state and current_state.draw then
         current_state.draw(screen_name)
     end
@@ -62,13 +199,31 @@ function love.draw(screen)
         love.graphics.pop()
         
         love.graphics.push()
-            love.graphics.translate(40, 260)
+            love.graphics.translate(0, 240)
             draw_content("bottom")
         love.graphics.pop()
     end
 end
 
--- Fonction utilitaire globale (pratique pour toutes les scènes)
+-- ==========================================
+-- CONTRÔLES : RACCOURCIS POUR TESTER LA SAUVEGARDE
+-- ==========================================
+function love.keypressed(key)
+    -- Sur PC : Touche S pour Sauvegarder, L pour Charger
+    if key == "s" then save_game() end
+    if key == "l" then load_game() end
+end
+
+function love.gamepadpressed(joystick, button)
+    -- Sur 3DS : Start (bouton "start") pour Sauvegarder, Select (bouton "back") pour Charger
+    if button == "start" then 
+        save_game() 
+    end
+    if button == "back" then 
+        load_game() 
+    end
+end
+
 function checkCollision(x1, y1, w1, h1, x2, y2, w2, h2)
     return x1 < x2 + w2 and x2 < x1 + w1 and y1 < y2 + h2 and y2 < y1 + h1
 end
