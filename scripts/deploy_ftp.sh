@@ -63,10 +63,11 @@ upload_file() {
     fi
     local remote_path="${REMOTE_BASE}/${local_path}"
     echo "-> ${local_path}"
-    if curl -s --ftp-create-dirs -T "$local_path" "${FTP_BASE}${remote_path}"; then
+    local curl_error
+    if curl_error="$(curl -sS --connect-timeout 5 --ftp-create-dirs --ftp-skip-pasv-ip --disable-epsv -T "$local_path" "${FTP_BASE}${remote_path}" 2>&1 >/dev/null)"; then
         uploaded=$((uploaded + 1))
     else
-        echo "  ECHEC : ${local_path}" >&2
+        echo "  ECHEC : ${local_path} -- ${curl_error}" >&2
         failed=$((failed + 1))
     fi
 }
