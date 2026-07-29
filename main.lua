@@ -832,6 +832,52 @@ function load_game()
 end
 
 -- ==========================================
+-- CONFIRMATION AVANT DE QUITTER
+-- ==========================================
+-- Vrai pendant que l'écran "Sauvegarder avant de quitter ?" est affiché.
+-- Le jeu est en pause (comme pendant une partie de pêche ou un mini-jeu)
+-- en attendant que le joueur choisisse.
+exit_confirm_active = false
+
+-- Passe à true juste avant d'appeler love.event.quit() pour de vrai, pour
+-- que love.quit() (voir plus bas) laisse alors passer la fermeture au lieu
+-- de la bloquer une seconde fois.
+local quit_confirmed = false
+
+-- Annule la fermeture et revient au jeu (appelée par la touche d'annulation
+-- de l'écran de confirmation - voir love.keypressed / love.gamepadpressed).
+function cancel_exit()
+    exit_confirm_active = false
+end
+
+-- Sauvegarde puis quitte pour de vrai.
+function confirm_exit_and_save()
+    save_game()
+    quit_confirmed = true
+    love.event.quit()
+end
+
+-- Quitte pour de vrai sans sauvegarder.
+function confirm_exit_without_saving()
+    quit_confirmed = true
+    love.event.quit()
+end
+
+-- Appelée automatiquement par LÖVE juste avant de fermer le jeu (bouton
+-- HOME > "Fermer le logiciel" sur 3DS, ou fermeture de la fenêtre sur PC).
+-- Si elle retourne true, LÖVE annule la fermeture - on en profite pour
+-- afficher l'écran de confirmation au lieu de fermer directement. La
+-- deuxième fois (une fois que le joueur a choisi via confirm_exit_*), on
+-- laisse vraiment passer.
+function love.quit()
+    if quit_confirmed then
+        return false
+    end
+    exit_confirm_active = true
+    return true
+end
+
+-- ==========================================
 -- BOUCLE PRINCIPALE LÖVE
 -- ==========================================
 function love.load()
@@ -909,6 +955,16 @@ end
 -- CONTRÔLES
 -- ==========================================
 function love.keypressed(key)
+    -- Écran "Sauvegarder avant de quitter ?" : prioritaire sur tout le
+    -- reste (y compris un mini-jeu en cours). Entree/Espace = sauvegarder
+    -- et quitter, Retour arrière = quitter sans sauvegarder, Echap = annuler.
+    if exit_confirm_active then
+        if key == "return" or key == "space" then confirm_exit_and_save() end
+        if key == "backspace" then confirm_exit_without_saving() end
+        if key == "escape" then cancel_exit() end
+        return
+    end
+
     -- Pendant un mini-jeu (mots fléchés...) : les flèches déplacent le
     -- curseur dans la grille, [ et ] sautent au mot précédent/suivant
     -- (indispensable si deux mots ne se touchent pas), Echap/Retour
@@ -931,9 +987,25 @@ function love.keypressed(key)
     if key == "l" then load_game() end
     -- Touche Espace : équivalent PC du bouton A
     if key == "space" then on_action_button_pressed() end
+    -- Touche Echap : simule une tentative de fermeture (comme cliquer sur
+    -- la croix de la fenêtre), pour tester l'écran de confirmation sans
+    -- avoir à fermer la fenêtre pour de vrai.
+    if key == "escape" then love.event.quit() end
 end
 
 function love.gamepadpressed(joystick, button)
+    -- Écran "Sauvegarder avant de quitter ?" : prioritaire sur tout le
+    -- reste (y compris un mini-jeu en cours).
+    --   A : sauvegarder et quitter
+    --   B : quitter sans sauvegarder
+    --   X : annuler, revenir au jeu
+    if exit_confirm_active then
+        if button == "a" then confirm_exit_and_save() end
+        if button == "b" then confirm_exit_without_saving() end
+        if button == "x" then cancel_exit() end
+        return
+    end
+
     -- Pendant un mini-jeu : la croix directionnelle déplace le curseur,
     -- L/R sautent au mot précédent/suivant (indispensable si deux mots ne
     -- se touchent pas dans la grille), B quitte.

@@ -226,6 +226,24 @@ function room.create(config)
     end
 
     -- ==========================================
+    -- ÉCRAN "SAUVEGARDER AVANT DE QUITTER ?" (voir main.lua)
+    -- ==========================================
+    local function drawExitConfirm(w, h)
+        love.graphics.setColor(0.1, 0.1, 0.15)
+        love.graphics.rectangle("fill", 0, 0, w, h)
+
+        love.graphics.setColor(1, 1, 1)
+        love.graphics.printf("Sauvegarder avant de quitter ?", 0, h / 2 - 40, w, "center")
+
+        love.graphics.setColor(0.6, 1, 0.6)
+        love.graphics.printf("A : Sauvegarder et quitter", 0, h / 2 - 10, w, "center")
+        love.graphics.setColor(1, 0.6, 0.6)
+        love.graphics.printf("B : Quitter sans sauvegarder", 0, h / 2 + 10, w, "center")
+        love.graphics.setColor(0.8, 0.8, 0.8)
+        love.graphics.printf("X : Annuler", 0, h / 2 + 30, w, "center")
+    end
+
+    -- ==========================================
     -- CHARGEMENT DE LA SALLE
     -- ==========================================
     function state.load()
@@ -264,9 +282,10 @@ function room.create(config)
         local dx, dy = 0, 0
 
         -- Le joueur reste immobile tant que sa ligne est à l'eau
-        -- (fishing_state vaut "waiting" ou "biting"), ou pendant un
-        -- mini-jeu (mots fléchés...).
-        if fishing_state == nil and puzzle_active == nil then
+        -- (fishing_state vaut "waiting" ou "biting"), pendant un mini-jeu
+        -- (mots fléchés...), ou pendant l'écran "Sauvegarder avant de
+        -- quitter ?".
+        if fishing_state == nil and puzzle_active == nil and not exit_confirm_active then
             -- Contrôles PC (Mac)
             if not is_3ds then
                 if love.keyboard and love.keyboard.isDown then
@@ -314,6 +333,17 @@ function room.create(config)
     end
 
     function state.draw(screen_name)
+        -- "Sauvegarder avant de quitter ?" passe devant tout le reste, y
+        -- compris un mini-jeu en cours.
+        if exit_confirm_active then
+            if screen_name ~= "bottom" then
+                drawExitConfirm(400, 240)
+            else
+                drawExitConfirm(320, 240)
+            end
+            return
+        end
+
         -- Pendant un mini-jeu (mots fléchés...), les deux écrans sont
         -- entièrement remplacés par la grille et le clavier tactile.
         if puzzle_active then
