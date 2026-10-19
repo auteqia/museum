@@ -383,9 +383,21 @@ transport_registry = {
             spawn_x = -1978, spawn_y = -208,
             label = "Aller a la plage de Cherbourg",
         },
+        transport_cimetierechisinau = {
+            scene = "cimetierechisinau",
+            spawn_x = 370, spawn_y = 430,
+            label = "Aller au cimetiere de Chisinau",
+        },
     },
     plagecherbourg = {
         transport = {
+            scene = "main",
+            spawn_x = -300, spawn_y = -432,
+            label = "Retour a la zone principale",
+        },
+    },
+    cimetierechisinau = {
+        Transport = {
             scene = "main",
             spawn_x = -300, spawn_y = -432,
             label = "Retour a la zone principale",
