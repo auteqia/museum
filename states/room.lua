@@ -34,89 +34,61 @@ function room.create(config)
     -- Variables spécifiques à CETTE salle (une fermeture par appel à
     -- room.create, donc chaque salle a bien ses propres mapData/tilesets).
     local mapData
-    local tilesetImages = {}
-    local tilesetQuads = {}
-
-    -- Retrouve l'index (dans mapData.tilesets) du tileset auquel appartient
-    -- un gid donné. Les tilesets sont toujours triés par firstgid croissant
-    -- dans l'export Tiled.
-    local function find_tileset_index(gid)
-        local found = 1
-        for i, ts in ipairs(mapData.tilesets) do
-            if ts.firstgid <= gid then
-                found = i
-            else
-                break
-            end
-        end
-        return found
-    end
+    local loadedImages = {}  -- toutes les textures de la salle (pour unload)
+    local tileImages = {}    -- [gid] = texture contenant cette tuile
+    local tileQuads = {}     -- [gid] = quad de la tuile dans cette texture
 
     -- ==========================================
     -- DESSIN DE LA CARTE
     -- ==========================================
     -- love.graphics.newSpriteBatch n'existe pas sur cette version de
     -- LÖVEPotion (2.4.0) - on dessine donc chaque tuile individuellement.
-    -- Dessiner TOUTE la carte (potentiellement des milliers de tuiles) à
-    -- chaque frame plante la 3DS avec une exception ARM (testé et confirmé
-    -- en conditions réelles), même si ça ne pose aucun souci en LÖVE
-    -- desktop.
+    -- Dessiner TOUTE la carte à chaque frame plante la 3DS avec une
+    -- exception ARM (testé et confirmé en conditions réelles).
     --
-    -- La vraie solution est le "culling" : la caméra n'affiche jamais
-    -- qu'une fenêtre d'environ 400x240 pixels à la fois, donc on ne dessine
-    -- que les tuiles qui tombent dans cette fenêtre (+ une marge d'une
-    -- tuile), au lieu de la carte entière. Ça réduit les tuiles dessinées
-    -- par frame à une centaine, quelle que soit la taille de la carte.
-    local function drawTile(gid, wx, wy, tile_px, cam_x, cam_y)
-        if gid <= 0 then return end
+    -- On calcule donc directement la plage de lignes/colonnes visibles
+    -- dans la caméra (+ une tuile de marge) et on ne parcourt QUE celles-là :
+    -- le coût ne dépend plus de la taille de la carte, seulement de ce qui
+    -- est à l'écran.
+    --
+    -- `data` est une grille grid_w x grid_h (un chunk de carte infinie ou un
+    -- calque classique entier), dont la case (0,0) est à la tuile
+    -- (origin_tx, origin_ty) du monde.
+    local function drawTileGrid(data, grid_w, grid_h, origin_tx, origin_ty, tile_px, view_x, view_y, view_w, view_h)
+        local first_col = math.max(0, math.floor(view_x / tile_px) - 1 - origin_tx)
+        local last_col = math.min(grid_w - 1, math.floor((view_x + view_w) / tile_px) + 1 - origin_tx)
+        local first_row = math.max(0, math.floor(view_y / tile_px) - 1 - origin_ty)
+        local last_row = math.min(grid_h - 1, math.floor((view_y + view_h) / tile_px) + 1 - origin_ty)
 
-        if wx + tile_px < cam_x - tile_px or wx > cam_x + 400 + tile_px or
-           wy + tile_px < cam_y - tile_px or wy > cam_y + 240 + tile_px then
-            return
-        end
-
-        local ts_index = find_tileset_index(gid)
-        local ts = mapData.tilesets[ts_index]
-        local local_id = gid - ts.firstgid
-        local quad = tilesetQuads[ts_index][local_id]
-        if quad then
-            love.graphics.draw(tilesetImages[ts_index], quad, wx, wy, 0, 2, 2)
-        end
-    end
-
-    local function drawTileLayer(layer, tileW, tileH, cam_x, cam_y)
-        -- Les tuiles sont dessinées à l'échelle x2, donc leur taille réelle
-        -- à l'écran est tileW*2 x tileH*2 (utilisé pour le culling).
-        local tile_px = tileW * 2
-
-        if layer.chunks then
-            -- Carte "infinie" : les tuiles sont regroupées en morceaux
-            -- (chunks) pouvant démarrer à des coordonnées négatives.
-            for _, chunk in ipairs(layer.chunks) do
-                for i, gid in ipairs(chunk.data) do
-                    local tx = chunk.x + ((i - 1) % chunk.width)
-                    local ty = chunk.y + math.floor((i - 1) / chunk.width)
-                    drawTile(gid, tx * tileW * 2, ty * tileH * 2, tile_px, cam_x, cam_y)
+        for row = first_row, last_row do
+            local index_base = row * grid_w + 1
+            local wy = (origin_ty + row) * tile_px
+            for col = first_col, last_col do
+                local gid = data[index_base + col]
+                local quad = gid and tileQuads[gid]
+                if quad then
+                    love.graphics.draw(tileImages[gid], quad, (origin_tx + col) * tile_px, wy, 0, 2, 2)
                 end
             end
-        else
-            -- Carte "classique" (non infinie)
-            for i, gid in ipairs(layer.data) do
-                local x = ((i - 1) % layer.width) * tileW
-                local y = math.floor((i - 1) / layer.width) * tileH
-                drawTile(gid, x * 2, y * 2, tile_px, cam_x, cam_y)
-            end
         end
     end
 
-    local function drawMap(cam_x, cam_y)
-        local tileW = mapData.tilewidth
-        local tileH = mapData.tileheight
+    local function drawMap(view_x, view_y, view_w, view_h)
+        -- Les tuiles sont dessinées à l'échelle x2 (coordonnées "monde").
+        local tile_px = mapData.tilewidth * 2
 
         love.graphics.setColor(1, 1, 1)
         for _, layer in ipairs(mapData.layers) do
-            if layer.type == "tilelayer" then
-                drawTileLayer(layer, tileW, tileH, cam_x, cam_y)
+            if layer.type == "tilelayer" and layer.visible ~= false then
+                if layer.chunks then
+                    -- Carte "infinie" : tuiles regroupées en morceaux
+                    -- (chunks) pouvant démarrer à des coordonnées négatives.
+                    for _, chunk in ipairs(layer.chunks) do
+                        drawTileGrid(chunk.data, chunk.width, chunk.height, chunk.x, chunk.y, tile_px, view_x, view_y, view_w, view_h)
+                    end
+                else
+                    drawTileGrid(layer.data, layer.width, layer.height, 0, 0, tile_px, view_x, view_y, view_w, view_h)
+                end
             end
         end
     end
@@ -135,6 +107,49 @@ function room.create(config)
             end
         end
         return table.concat(parts, "/")
+    end
+
+    -- Taille max d'une texture 3DS. Les images plus grandes sont découpées
+    -- par scripts/build_textures.sh en <nom>_part_<ligne>_<colonne>.png ;
+    -- ici on charge ces morceaux et on associe chaque tuile au bon morceau,
+    -- sans que la carte Tiled ait besoin de le savoir.
+    local MAX_TEXTURE_SIZE = 1024
+
+    local function load_tileset(ts)
+        local path = resolve_map_asset_path(ts.image)
+        local base = path:gsub("%.png$", "")
+        local part_rows = math.ceil(ts.imageheight / MAX_TEXTURE_SIZE)
+        local part_cols = math.ceil(ts.imagewidth / MAX_TEXTURE_SIZE)
+        local is_split = part_rows > 1 or part_cols > 1
+
+        local parts = {}
+        for pr = 1, part_rows do
+            parts[pr] = {}
+            for pc = 1, part_cols do
+                local part_path = is_split and (base .. "_part_" .. pr .. "_" .. pc .. ".png") or path
+                local img = love.graphics.newImage(part_path)
+                parts[pr][pc] = img
+                table.insert(loadedImages, img)
+            end
+        end
+
+        local margin = ts.margin or 0
+        local spacing = ts.spacing or 0
+        local columns = ts.columns or math.floor(ts.imagewidth / ts.tilewidth)
+        for local_id = 0, ts.tilecount - 1 do
+            local px = margin + (local_id % columns) * (ts.tilewidth + spacing)
+            local py = margin + math.floor(local_id / columns) * (ts.tileheight + spacing)
+            local pr = math.floor(py / MAX_TEXTURE_SIZE) + 1
+            local pc = math.floor(px / MAX_TEXTURE_SIZE) + 1
+            local part_x = (pc - 1) * MAX_TEXTURE_SIZE
+            local part_y = (pr - 1) * MAX_TEXTURE_SIZE
+            local part_w = math.min(MAX_TEXTURE_SIZE, ts.imagewidth - part_x)
+            local part_h = math.min(MAX_TEXTURE_SIZE, ts.imageheight - part_y)
+
+            local gid = ts.firstgid + local_id
+            tileImages[gid] = parts[pr][pc]
+            tileQuads[gid] = love.graphics.newQuad(px - part_x, py - part_y, ts.tilewidth, ts.tileheight, part_w, part_h)
+        end
     end
 
     -- ==========================================
@@ -253,26 +268,31 @@ function room.create(config)
         -- On charge la carte et TOUS ses tilesets (une carte Tiled peut en
         -- référencer plusieurs : bâtiments, eau, véhicules, PNJ...)
         mapData = require(config.map)
-        tilesetImages = {}
-        tilesetQuads = {}
+        loadedImages = {}
+        tileImages = {}
+        tileQuads = {}
 
-        for ts_index, ts in ipairs(mapData.tilesets) do
-            tilesetImages[ts_index] = love.graphics.newImage(resolve_map_asset_path(ts.image))
-
-            local columns = math.floor(ts.imagewidth / ts.tilewidth)
-            local rows = math.floor(ts.imageheight / ts.tileheight)
-
-            local quads = {}
-            local local_id = 0
-            for y = 0, rows - 1 do
-                for x = 0, columns - 1 do
-                    if local_id >= ts.tilecount then break end
-                    quads[local_id] = love.graphics.newQuad(x * ts.tilewidth, y * ts.tileheight, ts.tilewidth, ts.tileheight, ts.imagewidth, ts.imageheight)
-                    local_id = local_id + 1
-                end
+        for _, ts in ipairs(mapData.tilesets) do
+            if ts.image then
+                load_tileset(ts)
             end
-            tilesetQuads[ts_index] = quads
         end
+    end
+
+    -- Libère les textures et la carte de la salle quand on la quitte
+    -- (appelée par change_scene dans main.lua). Sans ça, chaque salle
+    -- visitée resterait en mémoire jusqu'à la fin du jeu, et les ~64 Mo de
+    -- la 3DS finiraient par saturer.
+    function state.unload()
+        for _, img in ipairs(loadedImages) do
+            if img.release then img:release() end
+        end
+        loadedImages = {}
+        tileImages = {}
+        tileQuads = {}
+        mapData = nil
+        package.loaded[config.map] = nil
+        collectgarbage("collect")
     end
 
     -- ==========================================
@@ -356,14 +376,21 @@ function room.create(config)
         end
 
         if screen_name ~= "bottom" then
-            local cam_x = player.x - 200
-            local cam_y = player.y - 120
+            -- Caméra centrée sur le joueur. Avec camera_zoom < 1 (voir
+            -- main.lua), on voit une zone du monde plus grande que l'écran.
+            -- La position est arrondie au pixel ÉCRAN pour éviter les
+            -- lignes parasites entre les tuiles.
+            local zoom = camera_zoom
+            local view_w, view_h = 400 / zoom, 240 / zoom
+            local cam_x = math.floor((player.x - view_w / 2) * zoom) / zoom
+            local cam_y = math.floor((player.y - view_h / 2) * zoom) / zoom
 
             love.graphics.push()
-            love.graphics.translate(-math.floor(cam_x), -math.floor(cam_y))
+            love.graphics.scale(zoom, zoom)
+            love.graphics.translate(-cam_x, -cam_y)
 
-            -- Dessin de la carte (avec culling, voir drawTile) et du joueur
-            drawMap(cam_x, cam_y)
+            -- Dessin de la carte (seulement la partie visible) et du joueur
+            drawMap(cam_x, cam_y, view_w, view_h)
 
             love.graphics.setColor(0, 1, 0)
             love.graphics.circle("fill", player.x, player.y, 20)

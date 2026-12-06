@@ -25,10 +25,18 @@ Work in progress — core features are tested in the "main" map before being rol
 
 - **Tile size:** 16x16 px (rendered at x2 scaling = 32x32 on screen)
 - **Max texture size:** 1024x1024 px — `tex3ds` will fail on anything larger
-- **Format:** PNG for source files. The 3DS needs a `.t3x` file next to each PNG — run `./scripts/build_textures.sh` after adding or changing any tileset image
+- **Format:** PNG for source files. The 3DS needs a `.t3x` file next to each PNG — `./scripts/build_textures.sh` generates them (run automatically by `deploy_ftp.sh`)
 - **In Tiled:** create one tileset per .png file. You can use multiple tilesets on a single map — the engine loads all of them automatically
 - **Tileset pack:** Modern Exteriors 16x16 (LimeZu), stored in `assets/tileset/ME_Theme_Sorter_16x16/`
-- If a tileset image exceeds 1024x1024, split it into multiple smaller PNGs and add them as separate tilesets in Tiled
+- Images larger than 1024x1024 are split automatically by `build_textures.sh` into `<name>_part_<row>_<col>.png`, and the engine stitches them back — nothing to change in Tiled
+- Each tileset image = one texture loaded on the console: prefer large sheets over hundreds of single-object images when possible
+
+## Deploying to the 3DS
+
+1. On the 3DS: Wi-Fi on, launch **ftpd** (Homebrew Launcher), leave it open
+2. On the Mac: `./scripts/deploy_ftp.sh`
+   - builds textures, finds the 3DS automatically (or `./scripts/deploy_ftp.sh <ip>`), sends only changed files, retries failures
+   - `--all` to resend everything
 
 ### Performance & Memory
 
@@ -39,8 +47,8 @@ Work in progress — core features are tested in the "main" map before being rol
 
 ### Controls
 
-- **3DS:** Circle Pad (movement), A/B/X/Y, D-pad, L/R, Start (save), Select (load), touch screen
-- **PC fallback:** Arrow keys (movement), Space (A), Escape (quit), S (save), L (load), mouse (touch)
+- **3DS:** Circle Pad (movement), A (action), Y (zoom wide/close), D-pad, L/R, Start (save), Select (load), touch screen
+- **PC fallback:** Arrow keys (movement), Space (A), Z (zoom), Escape (quit), S (save), L (load), mouse (touch)
 
 ## Adding a New Room
 

@@ -1,0 +1,9 @@
+# Pack de tilesets payant (LimeZu) : ne jamais le publier
+assets/tileset/
+*.t3x
+
+# Fichiers locaux du script d'envoi sur la 3DS
+.3ds_ip
+.deploy_manifest
+
+.DS_Store

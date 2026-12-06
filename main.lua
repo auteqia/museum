@@ -6,6 +6,19 @@ touch_x, touch_y = 0, 0
 is_touching = false
 is_3ds = false
 
+-- Zoom de la caméra sur l'écran du haut :
+--   1   = vue rapprochée (tuiles 16px affichées en 32px)
+--   0.5 = vue large (tuiles à leur taille d'origine, 4x plus de carte visible)
+-- Bouton Y (3DS) / touche Z (PC) pour passer d'un niveau à l'autre.
+ZOOM_LEVELS = { 0.5, 1 }
+camera_zoom_index = 1
+camera_zoom = ZOOM_LEVELS[camera_zoom_index]
+
+function cycle_camera_zoom()
+    camera_zoom_index = (camera_zoom_index % #ZOOM_LEVELS) + 1
+    camera_zoom = ZOOM_LEVELS[camera_zoom_index]
+end
+
 -- Système d'Inventaire
 inventory = { "Billet d'entree" }
 
@@ -27,9 +40,15 @@ current_state = nil
 -- FONCTIONS DU MOTEUR (SCÈNES)
 -- ==========================================
 function change_scene(scene_name, spawn_x, spawn_y)
+    -- Libère d'abord la salle qu'on quitte (textures, carte), pour ne pas
+    -- avoir deux salles en mémoire en même temps sur la 3DS.
+    if current_state and current_state.unload then
+        current_state.unload()
+    end
+
     current_scene_name = scene_name
     local new_state = require("states." .. scene_name)
-    
+
     if new_state.load then
         new_state.load()
     end
@@ -999,6 +1018,7 @@ function love.keypressed(key)
     if key == "l" then load_game() end
     -- Touche Espace : équivalent PC du bouton A
     if key == "space" then on_action_button_pressed() end
+    if key == "z" then cycle_camera_zoom() end
     -- Touche Echap : simule une tentative de fermeture (comme cliquer sur
     -- la croix de la fenêtre), pour tester l'écran de confirmation sans
     -- avoir à fermer la fenêtre pour de vrai.
@@ -1043,6 +1063,9 @@ function love.gamepadpressed(joystick, button)
     -- lancer un mini-jeu à portée
     if button == "a" then
         on_action_button_pressed()
+    end
+    if button == "y" then
+        cycle_camera_zoom()
     end
 end
 
